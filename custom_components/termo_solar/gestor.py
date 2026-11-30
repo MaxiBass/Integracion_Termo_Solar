@@ -72,8 +72,10 @@ _LOGGER = logging.getLogger(__name__)
 type EntradaTermo = ConfigEntry[GestorTermo]
 
 # Un calentado sirve para aprender si dura y sube al menos esto.
-CICLO_MINIMO = timedelta(minutes=10)
-CICLO_GRADOS = 5.0
+# (En calentados cortos la sonda sube antes que el depósito y sale un valor
+# demasiado bajo: se vio 0,047 con 18 min y 11 °C.)
+CICLO_MINIMO = timedelta(minutes=30)
+CICLO_GRADOS = 10.0
 # Peso de cada dato nuevo en lo aprendido.
 PESO_NUEVO = 0.2
 # Muestras (de 30 s) para dar por buena la media de una hora.

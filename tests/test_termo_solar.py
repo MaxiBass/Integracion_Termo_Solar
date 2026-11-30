@@ -344,6 +344,23 @@ def test_plan() -> None:
     comprobar(Memoria.desde_dict({"modo": "sol", "inventada": 1, "encendido_en": "no es una hora"}).modo == "sol",
               "una memoria guardada con claves raras no rompe el arranque")
 
+    # Revisión del 26/11: al arrancar Home Assistant la sonda (Zigbee) aún no
+    # tiene estado y la primera decisión es «sin datos», que borra el modo
+    # guardado. Un respaldo de festivo que siga pasada la hora de la ducha
+    # (todo el día es Valle) ya no vuelve, aunque DECISIONES §5 promete que un
+    # reinicio a mitad de un calentado no lo corta.
+    festivo = dict(periodo="valle", laborable=False)
+    m = Memoria()
+    decidir(lectura("16:00", temperatura=35.0, **festivo), a, m)
+    copia = Memoria.desde_dict(json.loads(json.dumps(m.a_dict())))
+    decidir(lectura("19:30", temperatura=None, **festivo), a, copia)  # el arranque
+    d = decidir(lectura("19:30:15", temperatura=36.0, **festivo), a, copia)
+    comprobar(d.accion == plan.RESPALDO and d.calentar,
+              "un reinicio con la sonda aún sin dato no corta un respaldo empezado")
+    d = decidir(lectura("09:00", temperatura=36.0, **festivo), a, copia)
+    comprobar(not d.calentar and copia.modo is None, "pero un respaldo guardado de ayer no se retoma por la mañana")
+    comprobar(plan.KWH_POR_GRADO_LIMITES == (0.06, 0.12), "kWh por grado: solo valores de un termo de verdad")
+
 
 # ── Home Assistant real ──────────────────────────────────────────────
 
@@ -554,6 +571,8 @@ async def _recorrido(directorio: Path) -> None:
                   "pero en simulación no ha tocado el interruptor")
 
         print("\n  · con Control: manda sobre el termo")
+        fuente("temperatura", 38.0, "°C")
+        await hass.async_block_till_done()
         await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.termo_solar_control"}, blocking=True)
         await hass.async_block_till_done()
         await avanzar(1)
@@ -570,8 +589,8 @@ async def _recorrido(directorio: Path) -> None:
         await avanzar(0.5)
         comprobar(estado(FUENTES["interruptor"]).state == "off" and ordenes == ["turn_on", "turn_off"],
                   "al llegar al objetivo lo apaga (la sonda dispara la decisión)")
-        comprobar(casi(gestor().kwh_por_grado, 0.09 + 0.2 * (2.0 * 32 / 60 / 20 - 0.09), 0.002) and gestor().ciclos == 1,
-                  "aprende los kWh por grado del calentado (32 min a 2 kW para 20 °C)")
+        comprobar(casi(gestor().kwh_por_grado, 0.09 + 0.2 * (2.0 * 31 / 60 / 12 - 0.09), 0.0005) and gestor().ciclos == 1,
+                  "aprende los kWh por grado del calentado (31 min a 2 kW para 12 °C)")
 
         print("\n  · interruptor no disponible, encendido a mano y vuelta a simulación")
         fuente("consumo", 300, "W")
@@ -609,6 +628,8 @@ async def _recorrido(directorio: Path) -> None:
         fuente("fv", 2600, "W")
         await avanzar(8)
         comprobar(estado(FUENTES["interruptor"]).state == "on" and gestor().ordenado, "lo enciende la integración")
+        comprobar(gestor().ciclos == 1 and casi(gestor().kwh_por_grado, 0.0892, 0.0005),
+                  "los calentados cortos de antes (menos de 30 min) no han tocado lo aprendido")
         await gestor().async_cambiar_ajuste("control", False)
         await hass.async_block_till_done()
         comprobar(estado(FUENTES["interruptor"]).state == "off",

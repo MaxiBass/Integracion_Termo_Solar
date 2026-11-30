@@ -65,7 +65,9 @@ AMBIENTE = 22.0
 FV_MINIMA_KW = 0.05
 
 KWH_POR_GRADO_INICIAL = 0.09
-KWH_POR_GRADO_LIMITES = (0.03, 0.30)
+# Fuera de estos límites el dato no es del termo sino de la sonda (un
+# calentado corto la calienta antes que al depósito) o de un gasto de agua.
+KWH_POR_GRADO_LIMITES = (0.06, 0.12)
 CONSUMO_CASA_INICIAL = 400.0
 
 
@@ -283,7 +285,9 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         elif not calentar and memoria.calentando:
             memoria.apagado_en = ahora
         memoria.calentando = calentar
-        if not calentar and accion != PAUSA_ICP:
+        # Sin datos se para, pero no se olvida lo que se estaba haciendo: al
+        # arrancar Home Assistant la sonda tarda unos segundos en dar valor.
+        if not calentar and accion not in (PAUSA_ICP, SIN_DATOS):
             memoria.modo = None
         return Decision(accion, calentar, motivo, consigna, datos)
 
@@ -359,7 +363,10 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         es_valle and lectura.laborable and hora < ajustes.fin_valle and temperatura < objetivo
     ):
         memoria.modo = None
-    elif memoria.modo == RESPALDO and (es_punta or temperatura >= objetivo):
+    elif memoria.modo == RESPALDO and (
+        es_punta or temperatura >= objetivo or hora < ajustes.hora_respaldo
+    ):
+        # (La hora: un respaldo guardado de ayer no se retoma por la mañana.)
         memoria.modo = None
     elif memoria.modo == SOL:
         aguanta = memoria.encendido_en is not None and ahora - memoria.encendido_en < MINIMO_ENCENDIDO

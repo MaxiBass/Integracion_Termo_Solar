@@ -78,16 +78,20 @@ se queda corta, sobre todo los días malos.
 
 ## 5. Lo que aprende
 
-- **kWh por grado**: de cada calentado real de al menos 10 min y 5 °C
-  (potencia × tiempo ÷ grados), con media móvil (peso 0,2). Empieza en
-  0,09 (≈ un termo de 80 L).
+- **kWh por grado**: de cada calentado real de al menos 30 min y 10 °C
+  (potencia × tiempo ÷ grados), con media móvil (peso 0,2) y solo si sale
+  entre 0,06 y 0,12. Empieza en 0,09 (≈ un termo de 80 L). En calentados
+  cortos la sonda se calienta antes que el depósito y el valor sale bajo
+  (se vio 0,047 con 18 min): por eso no cuentan.
 - **Consumo de la casa sin el termo**, media de cada hora, laborables
   aparte de festivos, con la misma media móvil. Donde aún no ha aprendido,
   400 W.
 
 Las dos cosas se aprenden también en simulación, mirando el interruptor
 real. Se guardan en `.storage/termo_solar` junto con la memoria de la
-decisión, así que un reinicio a mitad de un calentado no lo corta.
+decisión, así que un reinicio a mitad de un calentado no lo corta: al
+arrancar, la sonda tarda unos segundos en dar valor y esos «sin datos»
+paran el termo pero no borran el modo en curso.
 
 ## 6. Simulación y control
 
