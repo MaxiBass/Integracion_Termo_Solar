@@ -185,6 +185,28 @@ def test_plan() -> None:
     d = decidir(lectura("12:45", fv=2500.0, temperatura=48.5), a, m)
     comprobar(not d.calentar and "no hace falta" in d.motivo, "no reenciende por 1,5 °C (histéresis de 3)")
 
+    # Un día sin sol de sobra, el que hay es para la batería.
+    poco = _tramos(1.0)
+    m = Memoria()
+    decidir(lectura("10:00", fv=2500.0, temperatura=46.0, soc=10.0, prevision=poco), a, m)
+    d = decidir(lectura("10:02", fv=2500.0, temperatura=46.0, soc=10.0, prevision=poco), a, m)
+    comprobar(not d.calentar and "batería" in d.motivo and d.datos["prevision"]["sobra_kwh"] < 0,
+              "si hoy no va a sobrar y la batería está baja, el sol no calienta un termo ya templado")
+    d = decidir(lectura("10:03", fv=2500.0, temperatura=46.0, soc=80.0, prevision=poco), a, m)
+    comprobar(d.accion == plan.SOL and d.calentar, "…pero con la batería al 80 % sí")
+    m = Memoria()
+    decidir(lectura("10:00", fv=2500.0, temperatura=30.0, soc=10.0, prevision=poco), a, m)
+    d = decidir(lectura("10:02", fv=2500.0, temperatura=30.0, soc=10.0, prevision=poco), a, m)
+    comprobar(d.accion == plan.SOL and d.calentar, "…y si no hay agua para la ducha, también: el agua va primero")
+    m = Memoria()
+    decidir(lectura("10:00", fv=2500.0, temperatura=46.0, soc=10.0, prevision=_tramos(4.0)), a, m)
+    d = decidir(lectura("10:02", fv=2500.0, temperatura=46.0, soc=10.0, prevision=_tramos(4.0)), a, m)
+    comprobar(d.accion == plan.SOL, "si hoy sí va a sobrar, calienta aunque la batería esté baja")
+    m = Memoria()
+    decidir(lectura("10:00", fv=2500.0, temperatura=46.0, soc=10.0), a, m)
+    d = decidir(lectura("10:02", fv=2500.0, temperatura=46.0, soc=10.0), a, m)
+    comprobar(d.accion == plan.SOL, "sin previsión no se le niega el sol al termo")
+
     m = Memoria()
     decidir(lectura("13:00", fv=2500.0, temperatura=52.0, soc=98.0), a, m)
     d = decidir(lectura("13:02", fv=2500.0, temperatura=52.0, soc=98.0), a, m)
@@ -235,12 +257,21 @@ def test_plan() -> None:
     d = decidir(lectura("03:00", periodo="valle", prevision=mala), a, m)
     comprobar(not d.calentar and "prevision" not in d.datos, "5 h antes del fin del Valle aún no decide")
     d = decidir(lectura("04:30", periodo="valle", prevision=mala), a, m)
-    comprobar(not d.calentar and "06:44" in d.motivo and d.datos["prevision"]["decision"] == plan.VALLE,
-              "decide Valle y espera a lo más tarde posible (2 kWh a 2 kW + 10 % + 10 min → 06:44)")
-    d = decidir(lectura("06:43", periodo="valle", prevision=mala), a, m)
-    comprobar(not d.calentar, "a las 06:43 aún espera")
-    d = decidir(lectura("06:44", periodo="valle", prevision=mala), a, m)
-    comprobar(d.accion == plan.VALLE and d.calentar and d.consigna == 50.0, "a las 06:44 calienta en Valle")
+    comprobar(not d.calentar and "06:24" in d.motivo and d.datos["prevision"]["decision"] == plan.VALLE,
+              "decide Valle y espera a lo más tarde posible (2 kWh a 2 kW + 10 % + 30 min → 06:24)")
+    d = decidir(lectura("06:23", periodo="valle", prevision=mala), a, m)
+    comprobar(not d.calentar, "a las 06:23 aún espera")
+    d = decidir(lectura("06:24", periodo="valle", prevision=mala), a, m)
+    comprobar(d.accion == plan.VALLE and d.calentar and d.consigna == 50.0, "a las 06:24 calienta en Valle")
+    # Una pausa del ICP al empezar y otra a medias no lo dejan corto: de
+    # 06:24 a 08:00 hay 96 min para 66 de calentado.
+    m = Memoria()
+    d = decidir(lectura("06:24", periodo="valle", prevision=mala, red=3000.0, contratada=4000.0), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP, "si al empezar el Valle el termo no cabe, espera en pausa")
+    decidir(lectura("06:36", periodo="valle", prevision=mala, red=1000.0, contratada=4000.0), a, m)
+    d = decidir(lectura("06:38", periodo="valle", prevision=mala, red=1000.0, contratada=4000.0), a, m)
+    comprobar(d.accion == plan.VALLE and d.calentar and 60 + 22 - 6 >= 66,
+              "tras 14 min de pausa aún quedan 82 min de Valle para los 66 que hacen falta")
     d = decidir(lectura("07:00", periodo="valle", prevision=_tramos(3.0), encendido=True, consumo=2300.0), a, m)
     comprobar(d.accion == plan.VALLE and d.calentar, "una previsión mejor a medias no lo corta: lo empezado se acaba")
     d = decidir(lectura("07:50", periodo="valle", prevision=mala, encendido=True, temperatura=50.0), a, m)

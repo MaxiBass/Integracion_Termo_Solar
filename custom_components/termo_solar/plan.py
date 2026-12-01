@@ -44,6 +44,9 @@ TOLERANCIA_SOL = 300.0
 HISTERESIS = 3.0
 # Batería «llena»: lo que sobre a partir de aquí se iba a exportar.
 SOC_LLENO = 97.0
+# Si la previsión dice que hoy no va a sobrar sol, el que haya es para la
+# batería hasta que llegue a este nivel (salvo que falte agua para la ducha).
+SOC_SOL_SIN_SOBRANTE = 80.0
 # ICP: como la automatización a la que sustituye. Más de 1,1 veces la
 # potencia contratada durante 10 min, o más de 1,5 veces en cualquier
 # momento, apaga; vuelve cuando el termo cabe durante 2 min.
@@ -55,8 +58,10 @@ ICP_VUELTA = timedelta(minutes=2)
 SONDA_ATASCADA = timedelta(hours=1)
 # El Valle se decide en las horas previas a su fin, no antes.
 VENTANA_VALLE = timedelta(hours=4)
-# Colchón al calcular cuándo empezar en Valle: 10 % más 10 min.
-COLCHON_VALLE = timedelta(minutes=10)
+# Colchón al calcular cuándo empezar en Valle: 10 % más 30 min. La media
+# hora es para las pausas del ICP, que quitan un tiempo que al final del
+# Valle ya no se recupera.
+COLCHON_VALLE = timedelta(minutes=30)
 # Pérdidas del termo parado: fracción de (T − ambiente) que pierde por hora
 # (medido: 0,5 °C/h a 50 °C con 22 °C alrededor).
 PERDIDA_POR_HORA = 0.018
@@ -378,12 +383,31 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
     if memoria.modo is None:
         # 1. Sol.
         if hay_sol and temperatura < objetivo - HISTERESIS:
-            memoria.modo = SOL
+            # Un día en que no va a sobrar, ese sol es de la batería… si
+            # hay agua para la ducha, que es lo primero.
+            para_bateria = False
+            if (
+                not bateria_llena
+                and lectura.soc is not None
+                and lectura.soc < SOC_SOL_SIN_SOBRANTE
+                and prevista_ducha >= ajustes.minima_ducha
+            ):
+                prevision = prevision_del_dia(lectura, ajustes, datos["necesaria_kwh"])
+                datos["prevision"] = prevision
+                para_bateria = prevision["sobra_kwh"] is not None and prevision["sobra_kwh"] < 0
+            if para_bateria:
+                motivo_espera = (
+                    f"Sobra sol ahora ({sobra:.0f} W), pero hoy no va a sobrar: se deja para la batería "
+                    f"({lectura.soc:.0f} %, hasta el {SOC_SOL_SIN_SOBRANTE:.0f} %). "
+                    f"A la hora de la ducha habrá {prevista_ducha:.0f} °C."
+                )
+            else:
+                memoria.modo = SOL
         elif hay_sol and bateria_llena and temperatura < maxima - HISTERESIS:
             memoria.modo = SOL
 
     if memoria.modo is None and lectura.laborable and es_valle and hora < ajustes.fin_valle:
-        # 2. Valle, lo más tarde posible.
+        # 2. Valle, lo más tarde posible (con su colchón).
         fin = ahora.replace(hour=ajustes.fin_valle.hour, minute=ajustes.fin_valle.minute, second=0, microsecond=0)
         if fin - ahora <= VENTANA_VALLE and temperatura < objetivo - HISTERESIS:
             prevision = prevision_del_dia(lectura, ajustes, datos["necesaria_kwh"])

@@ -17,6 +17,9 @@ Cada 30 segundos mira cómo está el agua y elige, por este orden:
    lo apaga y lo enciende sin parar). Calienta hasta la *temperatura
    objetivo*; si además la batería está llena —ese sol se iba a exportar—,
    sigue hasta la *temperatura máxima con sol*.
+   Si la previsión dice que hoy no va a sobrar sol y la batería está por
+   debajo del 80 %, ese sol se deja para la batería, salvo que falte agua
+   para la ducha.
 2. **Valle.** Los días laborables, en las horas previas al fin del Valle,
    mira la previsión solar del día. Si **no va a sobrar sol** (previsión
    prudente − lo que gasta la casa de día − lo que le cabe a la batería <

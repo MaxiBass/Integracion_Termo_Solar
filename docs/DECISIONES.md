@@ -45,6 +45,8 @@ la tarde al mismo precio y sabiendo ya lo que ha pasado.
 | Sonda atascada | 1 h encendido sin cambiar | igual que la automatización anterior |
 | Sonda sin dato | se sigue 5 min con el último valor | una reconexión de Zigbee no debe apagar y encender el termo |
 | Ventana del Valle | 4 h antes de su fin | decidir con la previsión más reciente |
+| Colchón del Valle | 10 % del tiempo + 30 min | las pausas del ICP al final del Valle no se recuperan (se vio: 18 min de pausas y el agua 4 °C corta) |
+| Sol en día sin sobrante | batería ≥ 80 % | ver §4 |
 | Pérdidas | 1,8 % por hora de (T − 22 °C) | medido: 0,5 °C/h a 50 °C |
 
 El excedente se calcula como placas − (consumo − termo si está encendido):
@@ -72,6 +74,14 @@ días en que la respuesta estaba clara, y el fallo es de los baratos (dijo
 «Valle» un día que sobró: unos céntimos). La regla anterior, con un margen
 fijo en vez del consumo real, acertaba 21 y sus 3 fallos eran de los caros
 (dijo «sol» y no sobró).
+
+La misma cuenta se repite durante el día, con el sol que queda y el hueco
+que le queda a la batería. Si sale negativa y la batería está por debajo
+del 80 %, el modo sol no enciende aunque en ese momento sobre potencia:
+ese sol es de la batería. Dos excepciones: si el agua no va a llegar a la
+mínima de la ducha, se calienta (el agua va primero), y sin previsión no se
+le niega el sol al termo. A partir del 80 % se da por hecho que la
+previsión se quedó corta.
 
 El margen del 15 % sale de ahí: la previsión se pasa más veces de las que
 se queda corta, sobre todo los días malos.
