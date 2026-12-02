@@ -13,6 +13,10 @@ CONF_CONSUMO = "consumo"
 CONF_RED = "red"
 CONF_CONTRATADA = "contratada"
 CONF_SOC = "soc"
+# Potencia de la batería (opcional): lo que carga desde la red no cuenta
+# como consumo al vigilar la potencia contratada.
+CONF_BATERIA = "bateria"
+CONF_BATERIA_POSITIVA_DESCARGA = "bateria_positiva_descarga"
 CONF_PERIODO = "periodo"
 CONF_LABORABLE = "laborable"
 CONF_PREVISION = "prevision"
@@ -31,6 +35,7 @@ FUENTES = (
     CONF_RED,
     CONF_CONTRATADA,
     CONF_SOC,
+    CONF_BATERIA,
     CONF_PERIODO,
     CONF_LABORABLE,
     CONF_PREVISION,
@@ -48,6 +53,7 @@ SUGERIDAS = {
     CONF_RED: "sensor.deye_grid_ct_power",
     CONF_CONTRATADA: "sensor.potencia_contratada_actual",
     CONF_SOC: "sensor.deye_battery_soc",
+    CONF_BATERIA: "sensor.deye_battery_power",
     CONF_PERIODO: "sensor.periodo_tarifario",
     CONF_LABORABLE: "binary_sensor.dia_laborable",
     CONF_PREVISION: "sensor.solcast_pv_forecast_pronostico_hoy",

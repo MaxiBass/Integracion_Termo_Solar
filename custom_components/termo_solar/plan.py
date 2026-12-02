@@ -104,6 +104,8 @@ class Lectura:
     # Potencia de la red, positiva al importar.
     red: float | None = None
     contratada: float | None = None
+    # Lo que está cargando la batería (W, ≥ 0), o None si no se sabe.
+    carga_bateria: float | None = None
     soc: float | None = None
     # "valle" / "llano" / "punta" o None si no se sabe.
     periodo: str | None = None
@@ -478,7 +480,12 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
                 memoria.pausa_icp = True
         else:
             memoria.sobrecarga_desde = None
-        cabe = con_termo / lectura.contratada <= ICP_MODERADA
+        # Lo que la batería carga desde la red no ocupa sitio: el inversor
+        # limita la importación y, si el termo se enciende, carga menos. Solo
+        # vale para decidir si se arranca; con el termo encendido manda la
+        # red real (arriba), por si el inversor no ajusta.
+        cede = min(max(lectura.carga_bateria or 0.0, 0.0), max(lectura.red, 0.0))
+        cabe = (con_termo - cede) / lectura.contratada <= ICP_MODERADA
         if not memoria.calentando and not memoria.pausa_icp and not cabe:
             # No se arranca sabiendo que no cabe.
             memoria.pausa_icp = True

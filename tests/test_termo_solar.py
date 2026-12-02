@@ -99,7 +99,8 @@ def test_ficheros() -> None:
     comprobar(set(es["entity"]["sensor"]["estado"]["state"]) == set(plan.ACCIONES),
               "todos los estados del sensor «Estado» están traducidos")
     campos = set(es["config"]["step"]["user"]["data"])
-    comprobar(campos == set(FUENTES) | {"capacidad_bateria"} == set(es["options"]["step"]["init"]["data"])
+    comprobar(campos == set(FUENTES) | {"capacidad_bateria", "bateria_positiva_descarga"}
+              == set(es["options"]["step"]["init"]["data"])
               == set(es["config"]["step"]["user"]["data_description"]),
               "el formulario tiene texto para cada campo, en el alta y en Configurar")
     comprobar(all(LIMITES[k][0] <= AJUSTES_POR_DEFECTO[k] <= LIMITES[k][1] for k in LIMITES),
@@ -344,6 +345,22 @@ def test_plan() -> None:
     d = decidir(lectura("16:00", temperatura=35.0, red=3000.0, contratada=None), a, Memoria())
     comprobar(d.calentar, "sin potencia contratada no hay vigilancia del ICP")
 
+    # La batería cargando desde la red llena la importación hasta el límite
+    # del inversor, pero cede sitio: el termo sí cabe.
+    noche = dict(temperatura=35.0, contratada=4000.0)
+    d = decidir(lectura("16:00", red=4000.0, carga_bateria=2500.0, **noche), a, Memoria())
+    comprobar(d.accion == plan.RESPALDO and d.calentar,
+              "la red al tope por cargar la batería no impide arrancar: esa carga cede sitio")
+    d = decidir(lectura("16:00", red=4000.0, carga_bateria=500.0, **noche), a, Memoria())
+    comprobar(d.accion == plan.PAUSA_ICP, "si lo que carga la batería no basta para hacer sitio, no arranca")
+    d = decidir(lectura("16:00", red=300.0, consumo=3500.0, fv=3000.0, carga_bateria=2500.0, **noche), a, Memoria())
+    comprobar(d.calentar, "la batería cargando con sol no cuenta de más (solo cede lo que viene de la red)")
+    m = Memoria()
+    decidir(lectura("16:00", red=4000.0, carga_bateria=2500.0, **noche), a, m)
+    d = decidir(lectura("16:01", encendido=True, red=6100.0, carga_bateria=2500.0, **noche), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP,
+              "con el termo ya encendido manda la red real: si el inversor no ajusta, pausa igual que antes")
+
     print("\nDecisión: sonda atascada y encendido a mano")
     m = Memoria()
     cambio = _hora("16:00")
@@ -436,6 +453,7 @@ FUENTES = {
     "red": "sensor.deye_grid_ct_power",
     "contratada": "sensor.potencia_contratada_actual",
     "soc": "sensor.deye_battery_soc",
+    "bateria": "sensor.deye_battery_power",
     "periodo": "sensor.periodo_tarifario",
     "laborable": "binary_sensor.dia_laborable",
     "prevision": "sensor.solcast_pv_forecast_pronostico_hoy",
@@ -510,6 +528,7 @@ async def _recorrido(directorio: Path) -> None:
         fuente("red", 300, "W")
         fuente("contratada", 4000, "W")
         fuente("soc", 50, "%")
+        fuente("bateria", 0, "W")
         fuente("periodo", "Llano")
         fuente("laborable", "on")
         fuente("red_conectada", "on")
@@ -526,7 +545,7 @@ async def _recorrido(directorio: Path) -> None:
                   "el formulario sale relleno con las entidades de casa que existen")
         # El termo de la prueba es el interruptor de mentira.
         FUENTES["interruptor"] = TERMO
-        datos = {**FUENTES, "capacidad_bateria": 10.0}
+        datos = {**FUENTES, "capacidad_bateria": 10.0, "bateria_positiva_descarga": True}
         r = await hass.config_entries.flow.async_configure(flujo["flow_id"], {**datos, "fv": FUENTES["consumo"]})
         comprobar(r["type"] == "form" and r["errors"] == {"base": "misma_entidad"}, "no admite la misma entidad en dos campos")
         sin_contratada = {k: v for k, v in datos.items() if k != "contratada"}

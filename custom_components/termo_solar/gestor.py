@@ -59,6 +59,8 @@ from .const import (
     CONF_RED,
     CONF_RED_CONECTADA,
     CONF_SOC,
+    CONF_BATERIA,
+    CONF_BATERIA_POSITIVA_DESCARGA,
     CONF_TEMPERATURA,
     DOMAIN,
     INTERVALO,
@@ -285,6 +287,15 @@ class GestorTermo:
         unidad = str(self._estado(clave).attributes.get(ATTR_UNIT_OF_MEASUREMENT, "")).lower()
         return valor * 1000 if unidad == "kw" else valor
 
+    def _carga_bateria(self) -> float | None:
+        """Lo que está cargando la batería, en W (0 si descarga)."""
+        potencia = self._potencia(CONF_BATERIA)
+        if potencia is None:
+            return None
+        if self.opciones.get(CONF_BATERIA_POSITIVA_DESCARGA, True):
+            potencia = -potencia
+        return max(potencia, 0.0)
+
     def _encendido(self) -> bool | None:
         estado = self._estado(CONF_INTERRUPTOR)
         if estado is None or estado.state not in (STATE_ON, STATE_OFF):
@@ -342,6 +353,7 @@ class GestorTermo:
             consumo=self._potencia(CONF_CONSUMO),
             red=self._potencia(CONF_RED),
             contratada=self._potencia(CONF_CONTRATADA),
+            carga_bateria=self._carga_bateria(),
             soc=self._numero(CONF_SOC),
             periodo=None if periodo is None else ALIAS_PERIODO.get(periodo.state.strip().lower()),
             # Sin sensor de laborables, todos los días lo son.
@@ -512,7 +524,7 @@ class GestorTermo:
                 clave: (None if (estado := self._estado(clave)) is None else estado.state)
                 for clave in (
                     CONF_INTERRUPTOR, CONF_TEMPERATURA, CONF_FV, CONF_CONSUMO, CONF_RED,
-                    CONF_CONTRATADA, CONF_SOC, CONF_PERIODO, CONF_LABORABLE, CONF_PREVISION,
+                    CONF_CONTRATADA, CONF_SOC, CONF_BATERIA, CONF_PERIODO, CONF_LABORABLE, CONF_PREVISION,
                     CONF_RED_CONECTADA, CONF_OBJETIVO_ENTIDAD,
                 )
             },

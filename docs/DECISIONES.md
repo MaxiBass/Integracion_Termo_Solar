@@ -42,6 +42,7 @@ la tarde al mismo precio y sabiendo ya lo que ha pasado.
 | Histéresis | 3 °C | no recalentar por un grado |
 | Batería «llena» | 97 % | a partir de ahí el excedente se exporta |
 | ICP | > 1,1 × contratada 10 min, o > 1,5 × al instante; vuelve tras 2 min cabiendo | igual que la automatización anterior, que estaba decidida así |
+| ICP y batería | lo que la batería carga desde la red no cuenta para decidir si el termo cabe | el inversor limita la importación: con el termo encendido carga menos. Sin esto, una noche de carga desde la red dejaba el termo 2 h en pausa. Con el termo ya encendido se vigila la red real, por si el inversor no ajusta |
 | Sonda atascada | 1 h encendido sin cambiar | igual que la automatización anterior |
 | Sonda sin dato | se sigue 5 min con el último valor | una reconexión de Zigbee no debe apagar y encender el termo |
 | Ventana del Valle | 4 h antes de su fin | decidir con la previsión más reciente |

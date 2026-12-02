@@ -12,6 +12,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -32,6 +33,8 @@ from .const import (
     CONF_RED,
     CONF_RED_CONECTADA,
     CONF_SOC,
+    CONF_BATERIA,
+    CONF_BATERIA_POSITIVA_DESCARGA,
     CONF_TEMPERATURA,
     DOMAIN,
     FUENTES,
@@ -59,6 +62,8 @@ ESQUEMA = vol.Schema(
         vol.Optional(CONF_LABORABLE): _BINARIO,
         vol.Optional(CONF_PREVISION): _POTENCIA,
         vol.Optional(CONF_SOC): _POTENCIA,
+        vol.Optional(CONF_BATERIA): _POTENCIA,
+        vol.Required(CONF_BATERIA_POSITIVA_DESCARGA, default=True): BooleanSelector(),
         vol.Required(CONF_CAPACIDAD_BATERIA, default=0.0): NumberSelector(
             NumberSelectorConfig(min=0, max=200, step=0.1, mode=NumberSelectorMode.BOX, unit_of_measurement="kWh")
         ),
