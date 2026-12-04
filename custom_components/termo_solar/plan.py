@@ -152,7 +152,9 @@ class Memoria:
     def desde_dict(cls, datos: dict[str, Any] | None) -> Memoria:
         memoria = cls()
         for clave, valor in (datos or {}).items():
-            if clave not in memoria.__dict__:
+            # El excedente se vuelve a confirmar tras un reinicio: lo de
+            # antes de parar no dice nada del sol de ahora.
+            if clave not in memoria.__dict__ or clave in ("sobra_desde", "falta_desde"):
                 continue
             if isinstance(valor, str) and clave != "modo":
                 try:
@@ -388,7 +390,15 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
             # Un día en que no va a sobrar, ese sol es de la batería… si
             # hay agua para la ducha, que es lo primero.
             para_bateria = False
-            if (
+            if not bateria_llena and lectura.soc is None and prevista_ducha >= ajustes.minima_ducha:
+                # Con batería y sin saber cómo está (p. ej. justo tras un
+                # reinicio), no se le quita el sol: se espera al dato.
+                para_bateria = True
+                motivo_espera = (
+                    f"Sobra sol ahora ({sobra:.0f} W), pero aún no se sabe la carga de la batería: "
+                    "se espera al dato."
+                )
+            elif (
                 not bateria_llena
                 and lectura.soc is not None
                 and lectura.soc < SOC_SOL_SIN_SOBRANTE
@@ -397,13 +407,13 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
                 prevision = prevision_del_dia(lectura, ajustes, datos["necesaria_kwh"])
                 datos["prevision"] = prevision
                 para_bateria = prevision["sobra_kwh"] is not None and prevision["sobra_kwh"] < 0
-            if para_bateria:
+            if para_bateria and lectura.soc is not None:
                 motivo_espera = (
                     f"Sobra sol ahora ({sobra:.0f} W), pero hoy no va a sobrar: se deja para la batería "
                     f"({lectura.soc:.0f} %, hasta el {SOC_SOL_SIN_SOBRANTE:.0f} %). "
                     f"A la hora de la ducha habrá {prevista_ducha:.0f} °C."
                 )
-            else:
+            elif not para_bateria:
                 memoria.modo = SOL
         elif hay_sol and bateria_llena and temperatura < maxima - HISTERESIS:
             memoria.modo = SOL

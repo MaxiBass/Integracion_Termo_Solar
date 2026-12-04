@@ -392,6 +392,24 @@ def test_plan() -> None:
     comprobar(Memoria.desde_dict({"modo": "sol", "inventada": 1, "encendido_en": "no es una hora"}).modo == "sol",
               "una memoria guardada con claves raras no rompe el arranque")
 
+    # 04/12: tras un reinicio encendió con sol a los 20 s, sin confirmar el
+    # excedente y sin dato de la batería, en un día en que el sol era para ella.
+    tibia = dict(fv=2500.0, temperatura=45.0)
+    m = Memoria()
+    decidir(lectura("14:30", soc=60.0, **tibia), a, m)
+    copia = Memoria.desde_dict(json.loads(json.dumps(m.a_dict())))
+    d = decidir(lectura("14:44", soc=60.0, **tibia), a, copia)
+    comprobar(not d.calentar, "tras un reinicio el excedente se vuelve a confirmar 2 min")
+    d = decidir(lectura("14:46", soc=None, **tibia), a, copia)
+    comprobar(not d.calentar and "carga de la batería" in d.motivo,
+              "con batería y sin dato de su carga no usa el sol, y lo dice")
+    d = decidir(lectura("14:47", soc=None, **tibia), ajustes(capacidad_bateria=0.0), copia)
+    comprobar(d.accion == plan.SOL, "sin batería configurada, el sol se usa aunque no haya dato de carga")
+    m = Memoria()
+    decidir(lectura("14:48", fv=2500.0, soc=None, temperatura=25.0), a, m)
+    d = decidir(lectura("14:50", fv=2500.0, soc=None, temperatura=25.0), a, m)
+    comprobar(d.accion == plan.SOL, "si el agua no llegaría a la mínima de la ducha, usa el sol igual")
+
     # Revisión del 26/11: al arrancar Home Assistant la sonda (Zigbee) aún no
     # tiene estado y la primera decisión es «sin datos», que borra el modo
     # guardado. Un respaldo de festivo que siga pasada la hora de la ducha

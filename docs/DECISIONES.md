@@ -43,6 +43,7 @@ la tarde al mismo precio y sabiendo ya lo que ha pasado.
 | Batería «llena» | 97 % | a partir de ahí el excedente se exporta |
 | ICP | > 1,1 × contratada 10 min, o > 1,5 × al instante; vuelve tras 2 min cabiendo | igual que la automatización anterior, que estaba decidida así |
 | ICP y batería | lo que la batería carga desde la red no cuenta para decidir si el termo cabe | el inversor limita la importación: con el termo encendido carga menos. Sin esto, una noche de carga desde la red dejaba el termo 2 h en pausa. Con el termo ya encendido se vigila la red real, por si el inversor no ajusta |
+| Tras un reinicio | el excedente se vuelve a confirmar 2 min; con batería y sin dato de su carga, el sol no se usa (salvo agua por debajo de la mínima) | el 04/12 encendió a los 20 s de un reinicio con lo que recordaba de antes y sin saber que la batería estaba a medias |
 | Sonda atascada | 1 h encendido sin cambiar | igual que la automatización anterior |
 | Sonda sin dato | se sigue 5 min con el último valor | una reconexión de Zigbee no debe apagar y encender el termo |
 | Ventana del Valle | 4 h antes de su fin | decidir con la previsión más reciente |
