@@ -54,8 +54,11 @@ ICP_MODERADA = 1.1
 ICP_EXTREMA = 1.5
 ICP_AGUANTE = timedelta(minutes=10)
 ICP_VUELTA = timedelta(minutes=2)
-# Sonda atascada: una hora calentando sin que cambie la temperatura.
-SONDA_ATASCADA = timedelta(hours=1)
+# Sonda atascada: 20 min calentando sin que cambie la temperatura. Con el
+# termo encendido sube unos 0,3 °C por minuto: en 20 min, unos 6 °C. (Hasta la
+# v0.1.5 era una hora, como la automatización antigua: el 07/12 eso fue una
+# hora calentando a ciegas.)
+SONDA_ATASCADA = timedelta(minutes=20)
 # El Valle se decide en las horas previas a su fin, no antes.
 VENTANA_VALLE = timedelta(hours=4)
 # Colchón al calcular cuándo empezar en Valle: 10 % más 30 min. La media
@@ -364,7 +367,7 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         soltar_icp()
         return resultado(
             SONDA, False,
-            f"La sonda se ha quedado en {temperatura:.1f} °C: llevaba más de una hora sin cambiar con el "
+            f"La sonda se ha quedado en {temperatura:.1f} °C: llevaba más de 20 min sin cambiar con el "
             "termo encendido. No se calienta hasta que marque otra cosa.",
         )
 

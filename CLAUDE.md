@@ -50,7 +50,8 @@ tests/test_termo_solar.py
 - No cambiar los `entity_id` ni los `unique_id` (§8).
 - El objetivo sale del ayudante de Maxi si está configurado (§7): no
   duplicarlo.
-- Los umbrales del ICP y de la sonda atascada (§3) son decisión de Maxi.
+- Los umbrales del ICP y de la sonda atascada (§3) son decisión de Maxi
+  (sonda: 20 min desde el 07/12/2026).
 - Cualquier cosa que encienda el termo exige dato de la sonda.
 - Lo aprendido vive en `.storage/termo_solar` (§5).
 

@@ -365,13 +365,13 @@ def test_plan() -> None:
     m = Memoria()
     cambio = _hora("16:00")
     decidir(lectura("16:00", temperatura=35.0, temperatura_cambio=cambio), a, m)
-    d = decidir(lectura("16:59", temperatura=35.0, temperatura_cambio=cambio, encendido=True), a, m)
-    comprobar(d.calentar, "59 min sin cambiar la sonda aún no es avería")
-    d = decidir(lectura("17:00", temperatura=35.0, temperatura_cambio=cambio, encendido=True), a, m)
-    comprobar(d.accion == plan.SONDA and not d.calentar, "una hora calentando sin que cambie la sonda: se da por atascada")
-    d = decidir(lectura("17:05", temperatura=35.0, temperatura_cambio=cambio), a, m)
+    d = decidir(lectura("16:19", temperatura=35.0, temperatura_cambio=cambio, encendido=True), a, m)
+    comprobar(d.calentar, "19 min sin cambiar la sonda aún no es avería")
+    d = decidir(lectura("16:20", temperatura=35.0, temperatura_cambio=cambio, encendido=True), a, m)
+    comprobar(d.accion == plan.SONDA and not d.calentar, "20 min calentando sin que cambie la sonda: se da por atascada")
+    d = decidir(lectura("16:25", temperatura=35.0, temperatura_cambio=cambio), a, m)
     comprobar(d.accion == plan.SONDA, "y sigue así mientras no cambie")
-    d = decidir(lectura("17:06", temperatura=35.4, temperatura_cambio=_hora("17:06")), a, m)
+    d = decidir(lectura("16:26", temperatura=35.4, temperatura_cambio=_hora("16:26")), a, m)
     comprobar(d.accion == plan.RESPALDO, "en cuanto la sonda cambia, vuelve a lo suyo")
 
     # 07/12: la sonda se quedó en 27,6 °C. Se dio por atascada, pero al
@@ -381,7 +381,7 @@ def test_plan() -> None:
     m = Memoria()
     decidir(lectura("06:20", **congelada), a, m)
     d = decidir(lectura("07:20", encendido=True, control=True, **congelada), a, m)
-    comprobar(d.accion == plan.SONDA and m.sonda_atascada == 27.6, "1 h calentando con la sonda quieta: atascada")
+    comprobar(d.accion == plan.SONDA and m.sonda_atascada == 27.6, "calentando con la sonda quieta: atascada")
     d = decidir(lectura("07:31", temperatura=None, temperatura_cambio=_hora("05:00"), periodo="valle"), a, m)
     comprobar(d.accion == plan.SONDA and not d.calentar, "si la sonda se cae, sigue marcada como atascada")
     copia = Memoria.desde_dict(json.loads(json.dumps(m.a_dict())))
@@ -676,7 +676,11 @@ async def _recorrido(directorio: Path) -> None:
                   and estado(FUENTES["interruptor"]).state == "on" and ordenes == ["turn_on"],
                   "al encender Control, enciende el termo (una sola orden)")
         fuente("consumo", 2300, "W")
-        await avanzar(30)
+        # El agua sube mientras calienta (si la sonda no se moviera en 20 min,
+        # la daría por atascada).
+        for minuto in range(30):
+            fuente("temperatura", round(38.0 + 0.3 * (minuto + 1), 1), "°C")
+            await avanzar(1)
         comprobar(ordenes == ["turn_on"] and casi(float(estado("sensor.termo_solar_energia_hoy").state), 2.0 * 30.5 / 60, 0.02)
                   and casi(estado("sensor.termo_solar_energia_hoy").attributes["sol"], 2.0 * 30.5 / 60, 0.02),
                   "cuenta la energía del termo (2 kW × tiempo encendido) y la apunta al sol")
