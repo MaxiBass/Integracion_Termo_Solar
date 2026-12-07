@@ -374,6 +374,34 @@ def test_plan() -> None:
     d = decidir(lectura("17:06", temperatura=35.4, temperatura_cambio=_hora("17:06")), a, m)
     comprobar(d.accion == plan.RESPALDO, "en cuanto la sonda cambia, vuelve a lo suyo")
 
+    # 07/12: la sonda se quedó en 27,6 °C. Se dio por atascada, pero al
+    # reconectarse (y tras un reinicio) volvió con el mismo valor y la
+    # integración calentó otra hora a ciegas.
+    congelada = dict(temperatura=27.6, temperatura_cambio=_hora("05:00"), periodo="valle", prevision=_tramos(0.5))
+    m = Memoria()
+    decidir(lectura("06:20", **congelada), a, m)
+    d = decidir(lectura("07:20", encendido=True, control=True, **congelada), a, m)
+    comprobar(d.accion == plan.SONDA and m.sonda_atascada == 27.6, "1 h calentando con la sonda quieta: atascada")
+    d = decidir(lectura("07:31", temperatura=None, temperatura_cambio=_hora("05:00"), periodo="valle"), a, m)
+    comprobar(d.accion == plan.SONDA and not d.calentar, "si la sonda se cae, sigue marcada como atascada")
+    copia = Memoria.desde_dict(json.loads(json.dumps(m.a_dict())))
+    d = decidir(lectura("07:32", **{**congelada, "temperatura_cambio": _hora("07:32")}), a, copia)
+    comprobar(d.accion == plan.SONDA and not d.calentar,
+              "tras un reinicio, si vuelve con el mismo valor, sigue atascada (aunque su hora de cambio sea nueva)")
+    d = decidir(lectura("11:38", fv=4000.0, **{**congelada, "periodo": "llano"}), a, copia)
+    d = decidir(lectura("11:41", fv=4000.0, **{**congelada, "periodo": "llano"}), a, copia)
+    comprobar(d.accion == plan.SONDA and not d.calentar, "ni con sol de sobra calienta con la sonda atascada")
+    d = decidir(lectura("14:33", temperatura=56.9, temperatura_cambio=_hora("14:33"), periodo="llano"), a, copia)
+    comprobar(d.accion != plan.SONDA and copia.sonda_atascada is None, "cuando marca otra cosa, se olvida el atasco")
+    comprobar(Memoria.desde_dict({"sonda_atascada": "2026-12-07T05:00:00+01:00"}).sonda_atascada is None,
+              "una memoria antigua (con una hora en vez de un valor) no rompe el arranque")
+    # Otro apaga el termo justo antes de que se cumpla la hora: no se vuelve a encender.
+    m = Memoria()
+    decidir(lectura("06:20", control=True, **congelada), a, m)
+    d = decidir(lectura("07:20", encendido=False, control=True, **congelada), a, m)
+    comprobar(d.accion == plan.SONDA and not d.calentar,
+              "si alguien lo apaga a la hora justa, no lo vuelve a encender: ya está atascada")
+
     m = Memoria()
     d = decidir(lectura("21:00", temperatura=55.0, encendido=True, control=True, manual=True), a, m)
     comprobar(d.accion == plan.MANUAL and d.calentar and d.consigna == 60.0,
@@ -666,12 +694,15 @@ async def _recorrido(directorio: Path) -> None:
         await avanzar(6)
         comprobar(estado(FUENTES["interruptor"]).state == "on", "vuelve a hacer falta y lo enciende")
         fuente("temperatura", "unavailable")
-        await avanzar(4)
-        comprobar(estado(FUENTES["interruptor"]).state == "on" and estado("sensor.termo_solar_estado").state == "sol",
-                  "un corte de la sonda de 4 min no apaga el termo (sigue con el último valor)")
-        await avanzar(2)
+        await hass.async_block_till_done()
+        await avanzar(0.5)
         comprobar(estado(FUENTES["interruptor"]).state == "off" and estado("sensor.termo_solar_estado").state == "sin_datos",
-                  "pasados 5 min sin sonda, lo apaga")
+                  "si la sonda deja de dar dato con el termo encendido, lo apaga en el acto")
+        fuente("temperatura", 30.0, "°C")
+        await hass.async_block_till_done()
+        comprobar(gestor()._temp == 30.0 and gestor()._temp_cambio < modulo_gestor._ahora() - timedelta(minutes=1),
+                  "si vuelve con el mismo valor, no cuenta como un cambio de la sonda")
+        await avanzar(6)
         fuente("interruptor", "unavailable")
         fuente("temperatura", 51.0, "°C")
         await avanzar(1)
@@ -754,6 +785,8 @@ async def _recorrido(directorio: Path) -> None:
         guardado = json.loads((directorio / ".storage" / DOMINIO).read_text("utf-8"))["data"]
         comprobar(guardado["ciclos"] == 1 and guardado["perfil"]["laborable"][10] == 700.0,
                   "al descargar deja lo aprendido en disco")
+        comprobar(guardado["sonda"]["valor"] == 30.0 and guardado["sonda"]["desde"],
+                  "y el último valor de la sonda con desde cuándo lo marca (un reinicio no pone la cuenta a cero)")
         propios = [m for m in registros.mensajes if DOMINIO in m and "not been tested" not in m]
         comprobar(not propios, f"sin avisos ni errores de la integración en el log {propios[:3]}")
     finally:

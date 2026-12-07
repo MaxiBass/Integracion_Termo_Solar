@@ -95,7 +95,8 @@ class Lectura:
 
     ahora: datetime
     temperatura: float | None = None
-    # Cuándo cambió por última vez la sonda.
+    # Cuándo cambió por última vez el VALOR de la sonda. Una caída a «no
+    # disponible» y vuelta con el mismo valor no es un cambio.
     temperatura_cambio: datetime | None = None
     # Estado real del interruptor (None: no disponible).
     encendido: bool | None = None
@@ -139,8 +140,10 @@ class Memoria:
     sobrecarga_desde: datetime | None = None
     hueco_desde: datetime | None = None
     pausa_icp: bool = False
-    # Hora del último cambio de la sonda cuando se dio por atascada.
-    sonda_atascada: datetime | None = None
+    # Valor en el que se quedó la sonda cuando se dio por atascada. Solo se
+    # olvida cuando la sonda marca otra cosa (no al reconectarse ni al
+    # reiniciar: se guarda en disco).
+    sonda_atascada: float | None = None
 
     def a_dict(self) -> dict[str, Any]:
         return {
@@ -156,7 +159,10 @@ class Memoria:
             # antes de parar no dice nada del sol de ahora.
             if clave not in memoria.__dict__ or clave in ("sobra_desde", "falta_desde"):
                 continue
-            if isinstance(valor, str) and clave != "modo":
+            if clave == "sonda_atascada":
+                # (Hasta la v0.1.4 era una hora; un valor así no sirve.)
+                valor = valor if isinstance(valor, (int, float)) and not isinstance(valor, bool) else None
+            elif isinstance(valor, str) and clave != "modo":
                 try:
                     valor = datetime.fromisoformat(valor)
                 except ValueError:
@@ -307,6 +313,12 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
     # ── Sin lo imprescindible no se calienta ──
     if lectura.temperatura is None:
         soltar_icp()
+        if memoria.sonda_atascada is not None:
+            return resultado(
+                SONDA, False,
+                f"La sonda sigue sin dato y antes se quedó atascada en {memoria.sonda_atascada:.1f} °C: "
+                "no se calienta hasta que marque otra cosa.",
+            )
         return resultado(SIN_DATOS, False, "La sonda del termo no da dato: no se calienta.")
     temperatura = lectura.temperatura
     datos["necesaria_kwh"] = round(energia_necesaria(temperatura, objetivo, lectura.kwh_por_grado), 2)
@@ -332,24 +344,28 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         return resultado(ESPERANDO, False, "No hay red eléctrica: el termo no se enciende.")
 
     # ── Sonda atascada ──
-    if memoria.sonda_atascada is not None and lectura.temperatura_cambio != memoria.sonda_atascada:
+    # Se olvida solo cuando la sonda marca otra cosa: si vuelve de «no
+    # disponible» con el mismo valor, sigue siendo sospechosa.
+    if memoria.sonda_atascada is not None and temperatura != memoria.sonda_atascada:
         memoria.sonda_atascada = None
     if (
         memoria.sonda_atascada is None
-        and lectura.encendido
         and memoria.calentando
+        # (Con Control basta la orden: si otro apaga el termo justo antes,
+        # no se vuelve a encender. En simulación tiene que estar encendido.)
+        and (lectura.encendido or lectura.control)
         and memoria.encendido_en is not None
         and ahora - memoria.encendido_en >= SONDA_ATASCADA
         and lectura.temperatura_cambio is not None
         and ahora - lectura.temperatura_cambio >= SONDA_ATASCADA
     ):
-        memoria.sonda_atascada = lectura.temperatura_cambio
+        memoria.sonda_atascada = temperatura
     if memoria.sonda_atascada is not None:
         soltar_icp()
         return resultado(
             SONDA, False,
-            f"La sonda lleva más de una hora en {temperatura:.1f} °C con el termo encendido: "
-            "se da por atascada y no se calienta hasta que cambie.",
+            f"La sonda se ha quedado en {temperatura:.1f} °C: llevaba más de una hora sin cambiar con el "
+            "termo encendido. No se calienta hasta que marque otra cosa.",
         )
 
     # ── Encendido a mano (solo cuando la integración manda) ──

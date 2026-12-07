@@ -85,9 +85,6 @@ MUESTRAS_HORA = 40
 # Tras una orden, margen para que el interruptor cambie antes de repetirla
 # y para no tomar por manual un encendido que es nuestro.
 MARGEN_ORDEN = timedelta(seconds=20)
-# Si la sonda deja de dar dato un momento (una reconexión de Zigbee), se
-# sigue con el último valor este tiempo antes de darla por perdida.
-GRACIA_SONDA = timedelta(minutes=5)
 FUENTES_ENERGIA = ("total", plan.SOL, plan.VALLE, plan.RESPALDO, plan.MANUAL, "otros")
 
 
@@ -130,9 +127,11 @@ class GestorTermo:
         self._ultimo: datetime | None = None
         self._estaba_encendido = False
         self._fuente_anterior = "otros"
+        # Último valor de la sonda y desde cuándo lo marca. Solo cambia
+        # cuando llega un valor distinto: «no disponible» no cuenta. Se guarda
+        # en disco para que un reinicio no ponga la cuenta a cero.
         self._temp: float | None = None
         self._temp_cambio: datetime | None = None
-        self._temp_vista: datetime | None = None
         self._ciclo: tuple[datetime, float] | None = None
         self._hora: tuple[str, int] | None = None
         self._hora_suma = 0.0
@@ -158,6 +157,12 @@ class GestorTermo:
             if fuente in self.energia:
                 self.energia[fuente] = float(kwh)
         self.memoria = plan.Memoria.desde_dict(datos.get("memoria"))
+        sonda = datos.get("sonda") or {}
+        try:
+            self._temp = float(sonda["valor"])
+            self._temp_cambio = datetime.fromisoformat(sonda["desde"])
+        except (KeyError, TypeError, ValueError):
+            self._temp = self._temp_cambio = None
         self.ordenado = bool(datos.get("ordenado", False))
         self.manual = bool(datos.get("manual", False))
 
@@ -198,6 +203,11 @@ class GestorTermo:
             "dia": self.dia,
             "energia": self.energia,
             "memoria": self.memoria.a_dict(),
+            "sonda": (
+                None
+                if self._temp is None or self._temp_cambio is None
+                else {"valor": self._temp, "desde": self._temp_cambio.isoformat()}
+            ),
             "ordenado": self.ordenado,
             "manual": self.manual,
         }
@@ -333,12 +343,10 @@ class GestorTermo:
         return [plan.CONSUMO_CASA_INICIAL if v is None else float(v) for v in valores]
 
     def _leer(self, ahora: datetime) -> plan.Lectura:
+        # Sin dato de la sonda no hay temperatura (y el termo se apaga): no
+        # se sigue con el último valor.
         temperatura = self._numero(CONF_TEMPERATURA)
-        if temperatura is not None:
-            self._temp_vista = ahora
-        elif self._temp is not None and self._temp_vista is not None and ahora - self._temp_vista <= GRACIA_SONDA:
-            temperatura = self._temp
-        if temperatura != self._temp or self._temp_cambio is None:
+        if temperatura is not None and (temperatura != self._temp or self._temp_cambio is None):
             self._temp, self._temp_cambio = temperatura, ahora
         periodo = self._estado(CONF_PERIODO)
         laborable = self._binario(CONF_LABORABLE)

@@ -44,8 +44,9 @@ la tarde al mismo precio y sabiendo ya lo que ha pasado.
 | ICP | > 1,1 × contratada 10 min, o > 1,5 × al instante; vuelve tras 2 min cabiendo | igual que la automatización anterior, que estaba decidida así |
 | ICP y batería | lo que la batería carga desde la red no cuenta para decidir si el termo cabe | el inversor limita la importación: con el termo encendido carga menos. Sin esto, una noche de carga desde la red dejaba el termo 2 h en pausa. Con el termo ya encendido se vigila la red real, por si el inversor no ajusta |
 | Tras un reinicio | el excedente se vuelve a confirmar 2 min; con batería y sin dato de su carga, el sol no se usa (salvo agua por debajo de la mínima) | el 04/12 encendió a los 20 s de un reinicio con lo que recordaba de antes y sin saber que la batería estaba a medias |
-| Sonda atascada | 1 h encendido sin cambiar | igual que la automatización anterior |
-| Sonda sin dato | se sigue 5 min con el último valor | una reconexión de Zigbee no debe apagar y encender el termo |
+| Sonda atascada | 1 h encendido sin que cambie el VALOR | igual que la automatización anterior. Una caída a «no disponible» y vuelta con el mismo valor no es un cambio, y el último valor con su hora se guarda en disco: el 07/12 la sonda se quedó en 27,6 °C y, al reconectarse y tras un reinicio, la cuenta se ponía a cero y calentó otra hora a ciegas |
+| Sonda atascada, después | sigue así (también sin dato y tras reiniciar) hasta que la sonda marque otro valor | que vuelva con el valor congelado no prueba nada |
+| Sonda sin dato | el termo se apaga en el acto | hasta la v0.1.4 se seguía 5 min con el último valor; con una sonda que no se sabe si mide, no se calienta |
 | Ventana del Valle | 4 h antes de su fin | decidir con la previsión más reciente |
 | Colchón del Valle | 10 % del tiempo + 30 min | las pausas del ICP al final del Valle no se recuperan (se vio: 18 min de pausas y el agua 4 °C corta) |
 | Sol en día sin sobrante | batería ≥ 80 % | ver §4 |

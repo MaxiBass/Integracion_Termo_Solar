@@ -35,8 +35,10 @@ Y siempre:
 
 - **No pasa de la potencia contratada**: si con el termo se va a pasar,
   espera; si ya está encendido y la casa sube, lo pausa y vuelve cuando cabe.
-- **Sin sonda no calienta**, y si la sonda lleva una hora sin moverse con
-  el termo encendido la da por atascada y para.
+- **Sin sonda no calienta**: si deja de dar dato, apaga el termo en el acto.
+  Si lleva una hora sin moverse con el termo encendido, la da por atascada y
+  no vuelve a calentar hasta que marque otro valor, aunque se reconecte o se
+  reinicie Home Assistant.
 - **Sin red eléctrica** (corte de luz) no enciende.
 - Un **encendido a mano** se respeta hasta la temperatura máxima.
 
