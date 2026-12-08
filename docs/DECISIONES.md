@@ -100,6 +100,9 @@ se queda corta, sobre todo los días malos.
   aparte de festivos, con la misma media móvil. Donde aún no ha aprendido,
   400 W.
 
+Se escribe en disco cada ~2 min (desde la v0.1.7; antes, por un fallo, solo
+al parar HA de forma limpia, y un corte de luz se lo llevaba todo).
+
 Las dos cosas se aprenden también en simulación, mirando el interruptor
 real. Se guardan en `.storage/termo_solar` junto con la memoria de la
 decisión, así que un reinicio a mitad de un calentado no lo corta: al

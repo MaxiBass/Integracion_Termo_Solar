@@ -124,6 +124,8 @@ class GestorTermo:
         self.ordenado = False
         self.manual = False
         self._orden_en: datetime | None = None
+        # Cuándo se pidió el último guardado (reloj del bucle, como el Store).
+        self._guardado_pedido: float | None = None
         self._ultimo: datetime | None = None
         self._estaba_encendido = False
         self._fuente_anterior = "otros"
@@ -416,8 +418,21 @@ class GestorTermo:
             if self.control and self.decision.calentar and self.decision.accion in self.energia
             else "otros"
         )
-        self.almacen.async_delay_save(self._datos, RETRASO_GUARDADO)
+        self._pedir_guardado()
         async_dispatcher_send(self.hass, senal_actualizado(self.entry.entry_id))
+
+    def _pedir_guardado(self) -> None:
+        """Pide guardar en disco, como mucho una vez cada dos retrasos.
+
+        Cada petición al Store aplaza la escritura pendiente: pidiendo cada
+        30 s con 60 s de retraso no llegaba a escribir nunca, y un corte de
+        luz se llevaba todo lo de desde el último reinicio limpio (también la
+        sonda atascada). Así escribe cada ~2 min.
+        """
+        ahora = self.hass.loop.time()
+        if self._guardado_pedido is None or ahora - self._guardado_pedido >= 2 * RETRASO_GUARDADO:
+            self._guardado_pedido = ahora
+            self.almacen.async_delay_save(self._datos, RETRASO_GUARDADO)
 
     def _mandar(self, ahora: datetime, lectura: plan.Lectura) -> None:
         if lectura.encendido is None:

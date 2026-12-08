@@ -520,6 +520,9 @@ async def _recorrido(directorio: Path) -> None:
     hass = await _arrancar_hass(directorio)
     reloj = Reloj(_hora("11:00"))
     modulo_gestor._ahora = lambda: reloj.t
+    # Guardado con un retraso corto desde el principio, para ver en tiempo
+    # real que llega a escribir sin parar HA.
+    modulo_gestor.RETRASO_GUARDADO = 0.3
 
     # Un interruptor de mentira: los servicios cambian su estado y se cuentan.
     ordenes: list[str] = []
@@ -645,6 +648,17 @@ async def _recorrido(directorio: Path) -> None:
         comprobar(entrada.options["potencia"] == 2000.0 and entrada.state is ConfigEntryState.LOADED
                   and gestor().ajustes().potencia == 2000.0 and gestor().ajustes().minima_ducha == 40.0,
                   "los ajustes se cambian desde sus entidades, se guardan y no recargan")
+
+        print("\n  · guarda en disco mientras funciona, sin parar HA")
+        fichero = directorio / ".storage" / DOMINIO
+        fichero.unlink(missing_ok=True)
+        for _ in range(15):  # vueltas cada 0,1 s reales: más a menudo que el retraso
+            reloj.t += timedelta(seconds=30)
+            gestor().async_actualizar()
+            await asyncio.sleep(0.1)
+        await hass.async_block_till_done()
+        comprobar(fichero.exists() and "kwh_por_grado" in fichero.read_text("utf-8"),
+                  "escribe el almacén aunque decida sin parar (un corte de luz no se lleva lo aprendido)")
 
         print("\n  · simulación: decide pero no toca el termo")
         await avanzar(1)

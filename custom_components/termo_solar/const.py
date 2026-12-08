@@ -113,5 +113,8 @@ INTERVALO = timedelta(seconds=30)
 # Un hueco mayor entre dos decisiones no se cuenta como tiempo encendido
 # (HA colgado o equipo suspendido).
 MAX_INTERVALO = timedelta(minutes=5)
+# Retraso de la escritura en disco. El Store de HA aplaza la escritura con
+# cada petición nueva, así que se pide como mucho una vez cada dos retrasos
+# (ver gestor.py): si se pidiera en cada vuelta (30 s), no escribiría nunca.
 RETRASO_GUARDADO = 60
 VERSION_ALMACEN = 1

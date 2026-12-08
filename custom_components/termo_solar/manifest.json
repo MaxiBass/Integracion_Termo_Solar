@@ -1,7 +1,7 @@
 {
   "domain": "termo_solar",
   "name": "Termo Solar",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "documentation": "https://github.com/MaxiBass/Integracion_Termo_Solar",
   "issue_tracker": "https://github.com/MaxiBass/Integracion_Termo_Solar/issues",
   "requirements": [],
