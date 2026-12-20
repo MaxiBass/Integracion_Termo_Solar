@@ -54,6 +54,9 @@ ICP_MODERADA = 1.1
 ICP_EXTREMA = 1.5
 ICP_AGUANTE = timedelta(minutes=10)
 ICP_VUELTA = timedelta(minutes=2)
+# Un encendido a mano que el ICP ha apagado se retoma solo si cabe antes de
+# este tiempo; después se olvida, para no encender cuando ya nadie lo espera.
+MANUAL_ESPERA = timedelta(hours=1)
 # Sonda atascada: 20 min calentando sin que cambie la temperatura. Con el
 # termo encendido sube unos 0,3 °C por minuto: en 20 min, unos 6 °C. (Hasta la
 # v0.1.5 era una hora, como la automatización antigua: el 07/12 eso fue una
@@ -143,6 +146,8 @@ class Memoria:
     sobrecarga_desde: datetime | None = None
     hueco_desde: datetime | None = None
     pausa_icp: bool = False
+    # Desde cuándo está apagado por el ICP un encendido a mano.
+    manual_pausado: datetime | None = None
     # Valor en el que se quedó la sonda cuando se dio por atascada. Solo se
     # olvida cuando la sonda marca otra cosa (no al reconectarse ni al
     # reiniciar: se guarda en disco).
@@ -313,6 +318,44 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         memoria.pausa_icp = False
         memoria.sobrecarga_desde = memoria.hueco_desde = None
 
+    def frenar_icp(al_arrancar: bool = True) -> bool:
+        """Lleva la cuenta del ICP y dice si el termo tiene que estar parado."""
+        if lectura.red is None or not lectura.contratada:
+            return False
+        # Lo que se importaría con el termo encendido.
+        con_termo = lectura.red + (0.0 if lectura.encendido else ajustes.potencia)
+        if lectura.encendido and lectura.red / lectura.contratada > ICP_EXTREMA:
+            memoria.pausa_icp = True
+        elif lectura.encendido and lectura.red / lectura.contratada > ICP_MODERADA:
+            memoria.sobrecarga_desde = memoria.sobrecarga_desde or ahora
+            if ahora - memoria.sobrecarga_desde >= ICP_AGUANTE:
+                memoria.pausa_icp = True
+        else:
+            memoria.sobrecarga_desde = None
+        # Lo que la batería carga desde la red no ocupa sitio: el inversor
+        # limita la importación y, si el termo se enciende, carga menos. Solo
+        # vale para decidir si se arranca; con el termo encendido manda la
+        # red real (arriba), por si el inversor no ajusta.
+        cede = min(max(lectura.carga_bateria or 0.0, 0.0), max(lectura.red, 0.0))
+        cabe = (con_termo - cede) / lectura.contratada <= ICP_MODERADA
+        if al_arrancar and not memoria.calentando and not memoria.pausa_icp and not cabe:
+            # No se arranca sabiendo que no cabe.
+            memoria.pausa_icp = True
+        if memoria.pausa_icp:
+            if cabe and not lectura.encendido:
+                memoria.hueco_desde = memoria.hueco_desde or ahora
+                if ahora - memoria.hueco_desde >= ICP_VUELTA:
+                    soltar_icp()
+            else:
+                memoria.hueco_desde = None
+        return memoria.pausa_icp
+
+    def motivo_icp(como: str) -> str:
+        return (
+            f"En pausa para no pasar de la potencia contratada ({lectura.red:.0f} W de "
+            f"{lectura.contratada:.0f} W); seguirá {como} cuando quepa."
+        )
+
     # ── Sin lo imprescindible no se calienta ──
     if lectura.temperatura is None:
         soltar_icp()
@@ -372,13 +415,32 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
         )
 
     # ── Encendido a mano (solo cuando la integración manda) ──
-    if lectura.control and lectura.manual and lectura.encendido and memoria.modo is None:
-        if temperatura < maxima:
-            soltar_icp()
-            return resultado(
-                MANUAL, True,
-                f"Encendido a mano: se deja hasta {maxima:.0f} °C o hasta que lo apagues.", maxima,
-            )
+    pausado = memoria.manual_pausado
+    if pausado is not None and (
+        not lectura.control
+        or memoria.modo is not None
+        or temperatura >= maxima
+        or ahora - pausado >= MANUAL_ESPERA
+    ):
+        memoria.manual_pausado = pausado = None
+        soltar_icp()
+    if (
+        lectura.control
+        and memoria.modo is None
+        and temperatura < maxima
+        and (pausado is not None or (lectura.manual and lectura.encendido))
+    ):
+        # (Recién encendido a mano no se apaga en el acto: cuentan los mismos
+        # 10 min, o el exceso grande.)
+        if frenar_icp(al_arrancar=False):
+            memoria.manual_pausado = pausado or ahora
+            return resultado(PAUSA_ICP, False, motivo_icp("con el encendido a mano"), maxima)
+        if lectura.encendido:
+            memoria.manual_pausado = None
+        return resultado(
+            MANUAL, True,
+            f"Encendido a mano: se deja hasta {maxima:.0f} °C o hasta que lo apagues.", maxima,
+        )
 
     bateria_llena = ajustes.capacidad_bateria <= 0 or (lectura.soc is not None and lectura.soc >= SOC_LLENO)
     consigna_sol = maxima if bateria_llena else objetivo
@@ -498,40 +560,8 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
     }[memoria.modo]
 
     # ── ICP: que el termo no haga saltar el limitador ──
-    if lectura.red is not None and lectura.contratada:
-        # Lo que se importaría con el termo encendido.
-        con_termo = lectura.red + (0.0 if lectura.encendido else ajustes.potencia)
-        if lectura.encendido and lectura.red / lectura.contratada > ICP_EXTREMA:
-            memoria.pausa_icp = True
-        elif lectura.encendido and lectura.red / lectura.contratada > ICP_MODERADA:
-            memoria.sobrecarga_desde = memoria.sobrecarga_desde or ahora
-            if ahora - memoria.sobrecarga_desde >= ICP_AGUANTE:
-                memoria.pausa_icp = True
-        else:
-            memoria.sobrecarga_desde = None
-        # Lo que la batería carga desde la red no ocupa sitio: el inversor
-        # limita la importación y, si el termo se enciende, carga menos. Solo
-        # vale para decidir si se arranca; con el termo encendido manda la
-        # red real (arriba), por si el inversor no ajusta.
-        cede = min(max(lectura.carga_bateria or 0.0, 0.0), max(lectura.red, 0.0))
-        cabe = (con_termo - cede) / lectura.contratada <= ICP_MODERADA
-        if not memoria.calentando and not memoria.pausa_icp and not cabe:
-            # No se arranca sabiendo que no cabe.
-            memoria.pausa_icp = True
-        if memoria.pausa_icp:
-            if cabe and not lectura.encendido:
-                memoria.hueco_desde = memoria.hueco_desde or ahora
-                if ahora - memoria.hueco_desde >= ICP_VUELTA:
-                    soltar_icp()
-            else:
-                memoria.hueco_desde = None
-        if memoria.pausa_icp:
-            return resultado(
-                PAUSA_ICP, False,
-                f"En pausa para no pasar de la potencia contratada ({lectura.red:.0f} W de "
-                f"{lectura.contratada:.0f} W); seguirá en modo {memoria.modo} cuando quepa.",
-                consigna,
-            )
+    if frenar_icp():
+        return resultado(PAUSA_ICP, False, motivo_icp(f"en modo {memoria.modo}"), consigna)
 
     # Con sol, entre apagar y volver a encender pasan al menos 5 min.
     if (

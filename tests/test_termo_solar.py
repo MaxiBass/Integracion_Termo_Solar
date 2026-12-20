@@ -411,6 +411,37 @@ def test_plan() -> None:
     d = decidir(lectura("21:00", temperatura=55.0, encendido=True, control=False, manual=True), a, Memoria())
     comprobar(d.accion == plan.ESPERANDO, "en simulación no hay «manual»: el termo lo llevan otros")
 
+    # El encendido a mano también respeta la potencia contratada.
+    mano = dict(temperatura=45.0, control=True, contratada=4000.0)
+    puesto = dict(mano, encendido=True, manual=True)
+    m = Memoria()
+    d = decidir(lectura("21:00", red=4500.0, **puesto), a, m)
+    comprobar(d.accion == plan.MANUAL and d.calentar, "a mano y algo pasado de potencia: no se apaga en el acto")
+    d = decidir(lectura("21:09", red=4500.0, **puesto), a, m)
+    comprobar(d.calentar, "a mano también se aguantan menos de 10 min")
+    d = decidir(lectura("21:10", red=4500.0, **puesto), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP and not d.calentar, "a mano, a los 10 min de sobrecarga, pausa")
+    d = decidir(lectura("21:12", red=2500.0, **mano), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP, "apagado por la pausa y sin caber, sigue esperando")
+    m = Memoria.desde_dict(json.loads(json.dumps(m.a_dict())))
+    d = decidir(lectura("21:20", red=1000.0, **mano), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP, "la pausa del manual sobrevive a un reinicio; al caber, espera 2 min")
+    d = decidir(lectura("21:22", red=1000.0, **mano), a, m)
+    comprobar(d.accion == plan.MANUAL and d.calentar, "a los 2 min de caber, retoma el encendido a mano")
+    d = decidir(lectura("21:23", red=3000.0, **puesto), a, m)
+    comprobar(d.accion == plan.MANUAL and m.manual_pausado is None, "ya encendido, sigue a mano")
+    d = decidir(lectura("21:24", red=3000.0, **mano), a, m)
+    comprobar(d.accion == plan.ESPERANDO and not d.calentar, "si entonces lo apagan a mano, no se vuelve a encender")
+    m = Memoria()
+    d = decidir(lectura("21:00", red=6100.0, **puesto), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP, "a mano y por encima de 1,5 veces, pausa al instante")
+    d = decidir(lectura("21:59", red=3500.0, **mano), a, m)
+    comprobar(d.accion == plan.PAUSA_ICP, "espera hasta una hora")
+    d = decidir(lectura("22:00", red=1000.0, **mano), a, m)
+    d = decidir(lectura("22:05", red=1000.0, **mano), a, m)
+    comprobar(d.accion == plan.ESPERANDO and m.manual_pausado is None and not m.pausa_icp,
+              "pasada una hora se olvida: no enciende cuando ya nadie lo espera")
+
     print("\nDecisión: la memoria se guarda y se recupera")
     m = Memoria()
     decidir(lectura("16:00", temperatura=35.0), a, m)
@@ -737,6 +768,18 @@ async def _recorrido(directorio: Path) -> None:
         await avanzar(2)
         comprobar(estado("sensor.termo_solar_estado").state == "manual" and estado(FUENTES["interruptor"]).state == "on",
                   "un encendido a mano se respeta")
+        red_antes = estado(FUENTES["red"]).state
+        fuente("red", 20000, "W")
+        await hass.async_block_till_done()
+        await avanzar(0.5)
+        comprobar(estado(FUENTES["interruptor"]).state == "off" and estado("sensor.termo_solar_estado").state == "pausa_icp",
+                  "si la casa se pasa mucho de potencia, apaga también el encendido a mano")
+        fuente("red", 0, "W")
+        await avanzar(4)
+        comprobar(estado(FUENTES["interruptor"]).state == "on" and estado("sensor.termo_solar_estado").state == "manual"
+                  and gestor().manual,
+                  "y cuando cabe lo vuelve a encender, todavía como encendido a mano")
+        fuente("red", red_antes, "W")
         fuente("temperatura", 60.0, "°C")
         await avanzar(1)
         comprobar(estado(FUENTES["interruptor"]).state == "off", "hasta la máxima con sol; ahí lo apaga")

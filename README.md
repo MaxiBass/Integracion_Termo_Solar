@@ -40,7 +40,9 @@ Y siempre:
   no vuelve a calentar hasta que marque otro valor, aunque se reconecte o se
   reinicie Home Assistant.
 - **Sin red eléctrica** (corte de luz) no enciende.
-- Un **encendido a mano** se respeta hasta la temperatura máxima.
+- Un **encendido a mano** se respeta hasta la temperatura máxima, pero también
+  se pausa si la casa pasa de la potencia contratada. Si vuelve a caber en
+  menos de una hora, lo retoma; si no, lo olvida.
 
 ## Simulación primero
 

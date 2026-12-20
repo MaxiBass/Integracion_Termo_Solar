@@ -447,8 +447,8 @@ class GestorTermo:
     def _ordenar(self, encender: bool) -> None:
         self._orden_en = _ahora()
         self.ordenado = encender
-        if not encender:
-            self.manual = False
+        # Al retomar un encendido a mano que paró el ICP, sigue siendo a mano.
+        self.manual = encender and self.decision.accion == plan.MANUAL
         _LOGGER.info("Termo %s: %s", "ON" if encender else "OFF", self.decision.motivo)
         self.hass.async_create_task(
             self.hass.services.async_call(
