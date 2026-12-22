@@ -118,7 +118,14 @@ igual; solo cambia que no hay modo «manual» (el termo lo llevan otros).
 decisión y lo repite si no coincide (un relé Zigbee que vuelve de «no
 disponible» encendido se apaga). Excepción: si alguien lo enciende a mano
 —un paso de apagado a encendido que la integración no ha pedido—, se
-respeta hasta la temperatura máxima.
+respeta hasta la temperatura máxima. Si la sonda deja de dar dato se apaga
+igual, pero desde la v0.1.9 se retoma si vuelve en menos de una hora
+(`MANUAL_ESPERA`, como con la potencia contratada): un parpadeo de la sonda
+lo cancelaba.
+
+Un apagado a mano no se respeta: si toca calentar, lo vuelve a encender. Es a
+propósito (nadie se queda sin agua por un toque), y para tenerlo apagado está
+«Control».
 
 Al apagar «Control» se apaga el termo si lo había encendido la integración:
 nadie más lo iba a apagar.

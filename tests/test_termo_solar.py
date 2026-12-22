@@ -442,6 +442,20 @@ def test_plan() -> None:
     comprobar(d.accion == plan.ESPERANDO and m.manual_pausado is None and not m.pausa_icp,
               "pasada una hora se olvida: no enciende cuando ya nadie lo espera")
 
+    # Un parpadeo de la sonda apaga el termo, pero no cancela el encendido a mano.
+    m = Memoria()
+    decidir(lectura("21:00", red=1000.0, **puesto), a, m)
+    d = decidir(lectura("21:05", red=1000.0, **dict(puesto, temperatura=None)), a, m)
+    comprobar(d.accion == plan.SIN_DATOS and not d.calentar, "a mano y sin dato de la sonda: se apaga igual")
+    d = decidir(lectura("21:06", red=1000.0, **dict(mano, temperatura=None)), a, m)
+    comprobar(not d.calentar, "y no se enciende mientras no vuelva")
+    d = decidir(lectura("21:08", red=1000.0, **mano), a, m)
+    comprobar(d.accion == plan.MANUAL and d.calentar, "al volver la sonda, retoma el encendido a mano")
+    m = Memoria()
+    decidir(lectura("21:05", red=1000.0, **dict(puesto, temperatura=None)), a, m)
+    d = decidir(lectura("22:05", red=1000.0, **mano), a, m)
+    comprobar(not d.calentar and m.manual_pausado is None, "si tarda una hora, se olvida")
+
     print("\nDecisión: la memoria se guarda y se recupera")
     m = Memoria()
     decidir(lectura("16:00", temperatura=35.0), a, m)

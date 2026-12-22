@@ -54,7 +54,7 @@ ICP_MODERADA = 1.1
 ICP_EXTREMA = 1.5
 ICP_AGUANTE = timedelta(minutes=10)
 ICP_VUELTA = timedelta(minutes=2)
-# Un encendido a mano que el ICP ha apagado se retoma solo si cabe antes de
+# Un encendido a mano que el ICP o la sonda sin dato han apagado se retoma solo si cabe antes de
 # este tiempo; después se olvida, para no encender cuando ya nadie lo espera.
 MANUAL_ESPERA = timedelta(hours=1)
 # Sonda atascada: 20 min calentando sin que cambie la temperatura. Con el
@@ -365,6 +365,10 @@ def decidir(lectura: Lectura, ajustes: Ajustes, memoria: Memoria) -> Decision:
                 f"La sonda sigue sin dato y antes se quedó atascada en {memoria.sonda_atascada:.1f} °C: "
                 "no se calienta hasta que marque otra cosa.",
             )
+        if lectura.control and memoria.modo is None and lectura.manual and lectura.encendido:
+            # Se apaga igual, pero un encendido a mano se retoma si la sonda
+            # vuelve pronto: un parpadeo suyo lo cancelaba.
+            memoria.manual_pausado = memoria.manual_pausado or ahora
         return resultado(SIN_DATOS, False, "La sonda del termo no da dato: no se calienta.")
     temperatura = lectura.temperatura
     datos["necesaria_kwh"] = round(energia_necesaria(temperatura, objetivo, lectura.kwh_por_grado), 2)

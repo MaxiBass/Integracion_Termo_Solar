@@ -36,6 +36,8 @@ Y siempre:
 - **No pasa de la potencia contratada**: si con el termo se va a pasar,
   espera; si ya está encendido y la casa sube, lo pausa y vuelve cuando cabe.
 - **Sin sonda no calienta**: si deja de dar dato, apaga el termo en el acto.
+  Si lo habías encendido a mano y la sonda vuelve en menos de una hora, lo
+  retoma.
   Si lleva 20 minutos sin moverse con el termo encendido, la da por atascada y
   no vuelve a calentar hasta que marque otro valor, aunque se reconecte o se
   reinicie Home Assistant.
@@ -43,6 +45,8 @@ Y siempre:
 - Un **encendido a mano** se respeta hasta la temperatura máxima, pero también
   se pausa si la casa pasa de la potencia contratada. Si vuelve a caber en
   menos de una hora, lo retoma; si no, lo olvida.
+- Un **apagado a mano** no se respeta: con «Control» encendido, si toca
+  calentar lo vuelve a encender. Para tenerlo apagado, apaga «Control».
 
 ## Simulación primero
 
